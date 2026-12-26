@@ -9,7 +9,7 @@ WorkingDirectory=/opt/meteo
 StateDirectory=meteo
 Environment=METEO_CACHE=/var/lib/meteo METEO_CITIES=/etc/meteo/cities.json PYTHONDONTWRITEBYTECODE=1
 EnvironmentFile=/etc/meteo/settings
-ExecStart=/usr/bin/gunicorn --workers 1 --threads 4 --bind ${BIND} server:app
+ExecStart=/opt/meteo/venv/bin/gunicorn --workers 1 --threads 4 --bind ${BIND} server:app
 Restart=on-failure
 RestartSec=10
 PrivateTmp=true

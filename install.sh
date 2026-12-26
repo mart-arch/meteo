@@ -3,11 +3,32 @@ set -euo pipefail
 cd "$(dirname "$0")"
 if (( EUID != 0 )); then exec sudo bash ./install.sh; fi
 if [[ ! -d /run/systemd/system ]]; then echo "Je potřeba Linux se systemd." >&2; exit 1; fi
-export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --no-install-recommends ca-certificates tzdata python3 python3-eccodes python3-numpy gunicorn
-/usr/bin/python3 -c 'import eccodes; print(eccodes.codes_get_api_version())'
-/usr/bin/python3 -m unittest -v test_weather
+source /etc/os-release
+if [[ "$ID" != amzn || "$VERSION_ID" != 2023 ]]; then
+    echo "Instalátor je určen pro Amazon Linux 2023." >&2
+    exit 1
+fi
+umask 022
+dnf install -y ca-certificates tzdata python3.11 python3.11-pip python3.11-pip-wheel libstdc++ libgomp libgfortran
+install -d /opt/meteo
+/usr/bin/python3.11 -m venv /opt/meteo/venv
+py=/opt/meteo/venv/bin/python
+"$py" -m pip install --disable-pip-version-check --only-binary=eccodeslib,eckitlib,numpy,cffi -r requirements.txt
+"$py" -m pip check
+"$py" - <<'PYTHON'
+import eccodes as ec
+import gunicorn
+import numpy
+for edition in (1, 2):
+    handle = ec.codes_grib_new_from_samples(f"GRIB{edition}")
+    try:
+        if ec.codes_get(handle, "edition") != edition or not ec.codes_get_values(handle).size:
+            raise SystemExit("Chyba dekodéru GRIB")
+    finally:
+        ec.codes_release(handle)
+print("ecCodes", ec.codes_get_api_version(), "· GRIB1 a GRIB2 OK")
+PYTHON
+"$py" -m unittest -v test_weather
 install -d /opt/meteo/static /etc/meteo
 install -m 644 weather.py server.py cities.json /opt/meteo/
 install -m 644 static/app.js static/index.html /opt/meteo/static/
@@ -17,7 +38,7 @@ install -m 644 meteo.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable meteo.service
 systemctl restart meteo.service
-/usr/bin/python3 - <<'PY'
+"$py" - <<'PY'
 from urllib.request import urlopen
 import json,time
 bind=next(line.split("=",1)[1].strip() for line in open("/etc/meteo/settings") if line.startswith("BIND="))

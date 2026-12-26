@@ -3,23 +3,27 @@
 Český meteogram pro široké monitory od Full HD. Výběr místa se ukládá v prohlížeči.
 Přejetím přes graf se ukážou hodnoty pro danou hodinu.
 
-## Instalace na Ubuntu 24.04 LTS
+## Instalace na Amazon Linux 2023 (EC2)
 
-Potřebujete systemd, sudo, zapnutý repozitář Universe a přístup na internet.
+Použijte standardní Amazon Linux 2023 AMI se systemd a uživatelem ec2-user se sudo.
+Instance potřebuje odchozí přístup k repozitářům AWS, PyPI, ČHMÚ a Open-Meteo.
 U privátního repozitáře použijte na serveru Git s nastaveným SSH přístupem ke GitHubu.
 V adresáři, kde ještě není složka meteo, spusťte jeden příkaz.
 
 ```bash
-git clone --depth 1 git@github.com:mart-arch/meteo.git && cd meteo && sudo bash install.sh
+sudo dnf install -y git openssh-clients && git clone --depth 1 git@github.com:mart-arch/meteo.git && cd meteo && sudo bash install.sh
 ```
 
 Alternativně stáhněte ZIP přes GitHub a v rozbalené složce spusťte `sudo bash install.sh`.
-Instalátor přidá systémové balíčky z Ubuntu, zkontroluje ecCodes, spustí testy,
+Instalátor přes DNF přidá Python 3.11 vedle systémového Pythonu. Vytvoří izolované
+prostředí /opt/meteo/venv, z PyPI nainstaluje binární balíčky, ověří dekódování GRIB1 a GRIB2,
+spustí testy,
 nainstaluje aplikaci do /opt/meteo a zapne službu meteo při startu systému.
 Nepotřebuje Docker, Node ani API klíč. Opakovaná instalace zachová nastavení v /etc/meteo.
 
 Výchozí adresa je http://127.0.0.1:8080 na serveru. Z PC lze použít SSH tunel
-`ssh -N -L 8080:127.0.0.1:8080 uzivatel@server` a otevřít stejnou adresu na PC.
+`ssh -N -L 8080:127.0.0.1:8080 ec2-user@server` a otevřít stejnou adresu na PC.
+V AWS Security Group pro tento tunel stačí SSH z vaší IP. Port 8080 veřejně neotevírejte.
 Pro důvěryhodnou LAN nastavte BIND v /etc/meteo/settings na konkrétní privátní IP a port
 a restartujte službu. Služba nemá přihlašování. Pro internet použijte reverzní proxy
 s HTTPS a ověřením uživatele. Instalátor nemění firewall.
@@ -29,7 +33,7 @@ s HTTPS a ověřením uživatele. Instalátor nemění firewall.
 První stažení může trvat několik minut. Ve složce projektu ověřte dostupnost všech tří částí.
 
 ```bash
-python3 check.py
+/opt/meteo/venv/bin/python check.py
 sudo systemctl status meteo
 sudo journalctl -u meteo -n 80
 ```
