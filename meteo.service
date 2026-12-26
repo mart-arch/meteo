@@ -1,0 +1,21 @@
+[Unit]
+Description=Meteogram pro Česko
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/meteo
+StateDirectory=meteo
+Environment=METEO_CACHE=/var/lib/meteo METEO_CITIES=/etc/meteo/cities.json PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/meteo/settings
+ExecStart=/usr/bin/gunicorn --workers 1 --threads 4 --bind ${BIND} server:app
+Restart=on-failure
+RestartSec=10
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

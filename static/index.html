@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<title>Meteogram</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f6;color:#152f49;font:clamp(13px,1vw,22px) Arial,sans-serif;overflow:hidden}
+header,footer{display:flex;align-items:center;gap:1.6vw;padding:0 1.6vw}
+header{height:8vh;background:white}footer{height:4vh;color:#526b82;font-size:.8em}
+select,button{border:none;background:#eef5fb;color:inherit;padding:1vh 1vw;border-radius:8px;font:inherit;font-weight:bold;cursor:pointer}
+select{font-size:1.15em}button{color:#006e6a;background:#def4f1}
+button:disabled{opacity:.6}#now{font-size:1.35em}#status{margin-left:auto;font-size:.83em}
+svg{display:block;width:100vw;height:88vh}
+a{color:inherit}#tip{position:fixed;pointer-events:none;background:#102942f5;color:white;line-height:1.55;border-radius:9px;padding:12px 18px;font-size:.9em;white-space:pre}
+</style>
+<header><select aria-label="Město" id="city"></select><strong id="now"></strong><span id="clock"></span><span id="status">Načítám…</span><button id="refresh">↻ Aktualizovat</button></header>
+<main id="chart"></main><aside id="tip" hidden></aside>
+<footer><a href="https://opendata.chmi.cz/">ČHMÚ · ALADIN</a><a href="https://open-meteo.com/">ECMWF · ERA5 přes Open-Meteo</a><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0 · zpracováno</a><span style="margin-left:auto">Normál 1991–2020 · Sníh v hodinovém grafu v mm vody, v denním přehledu v cm</span></footer>
+<script src="/app.js"></script>
+</html>
