@@ -14,6 +14,8 @@ from zoneinfo import ZoneInfo
 CZ = ZoneInfo("Europe/Prague")
 CACHE = Path(os.getenv("METEO_CACHE", "cache"))
 CITIES = json.loads(Path(os.getenv("METEO_CITIES", "cities.json")).read_text())
+if Path("places.json").exists():
+    CITIES = CITIES | {k:v for k,v in json.loads(Path("places.json").read_text()).items() if k not in CITIES}
 BASE = "https://opendata.chmi.cz/meteorology/weather/nwp_aladin/CZ_1km/"
 FIELDS = dict(temp="CLSTEMPERATURE", wind="CLSWIND_SPEED", gust="CLSRAFAL_MOD_XFU",
               direction="CLSWIND_DIREC", rain="SURFRAINFALL", snow="SURFSNOWFALL",
@@ -52,7 +54,8 @@ def newest(now):
     raise ValueError("ČHMÚ dosud nezveřejnil úplnou sadu")
 
 
-def decode(url, run, field):
+def decode(url, run, field, grids):
+    import numpy as np
     import eccodes as ec
     rows = {}
     indices = None
@@ -67,14 +70,21 @@ def decode(url, run, field):
                                        ec.codes_get(g, "validityTime")), "%Y%m%d%H%M")
                 h = int((dt.replace(tzinfo=timezone.utc)-run).total_seconds() // 3600)
                 if indices is None:
-                    indices = [ec.codes_grib_find_nearest(g, lat, lon)[0]["index"]
-                               for lat, lon in CITIES.values()]
+                    grid = ec.codes_get(g,"md5GridSection") if ec.codes_is_defined(g,"md5GridSection") else field
+                    if grid not in grids:
+                        grids[grid] = np.array([
+                            ec.codes_grib_find_nearest(g,lat,lon)[0]["index"]
+                            for lat,lon in CITIES.values()
+                        ])
+                        if len(grids[grid])!=len(CITIES):
+                            raise ValueError("Chyba mapování obcí")
+                    indices = grids[grid]
                 values = ec.codes_get_values(g)
                 if field in ("low","mid","high","total") and values.max() > 1.05:
                     scale = .01
                 if field in ("rain","snow") and h > 1 and ec.codes_get(g,"startStep") == h-1:
                     cumulative = False
-                rows[h] = [float(values[i]) for i in indices]
+                rows[h] = values[indices].astype(np.float32)
             finally:
                 ec.codes_release(g)
     if not rows:
@@ -82,36 +92,61 @@ def decode(url, run, field):
     return rows, scale, cumulative
 
 
-def convert(field, data, i, h):
-    rows, scale, cumulative = data
-    if h not in rows:
-        return None
-    value = rows[h][i] * scale
-    if field == "temp":
-        value -= 273.15
-    elif field in ("rain","snow") and cumulative:
-        if h == 0 or (h > 1 and h-1 not in rows):
-            return None
-        value = max(0, value - (rows[h-1][i] if h-1 in rows else 0))
-    elif field in ("low","mid","high","total"):
-        value = min(100, max(0, value * 100))
-    return round(value, 3)
+def pack(fields, count):
+    import numpy as np
+    data = np.full((count,len(FIELDS),73),np.nan,dtype=np.float32)
+    for k,key in enumerate(FIELDS):
+        rows,scale,cumulative = fields[key]
+        if not set(range(1,73)).issubset(rows):
+            raise ValueError("Neúplná hodinová data " + key)
+        a = data[:,k,:]
+        for h,row in rows.items():
+            if 0 <= h <= 72:
+                a[:,h] = row
+        if key == "temp":
+            a -= 273.15
+        elif key in ("rain","snow") and cumulative:
+            if 0 not in rows:
+                a[:,0] = 0
+            a[:,1:] = np.maximum(0,np.diff(a,axis=1))
+            a[:,0] = np.nan
+        elif key in ("low","mid","high","total"):
+            np.clip(a*(100*scale),0,100,out=a)
+    return data
 
 
 def aladin(now):
+    import numpy as np
     run, url = newest(now)
-    if read("aladin").get("source") == [run.isoformat(), CITIES]:
+    if read("index").get("source") == [run.isoformat(), CITIES]:
         return
-    fields = {k: decode(url+f+".grb.bz2", run, k) for k,f in FIELDS.items()}
-    for key, (rows, _, _) in fields.items():
-        if not set(range(1,73)).issubset(rows):
-            raise ValueError("Neúplná hodinová data " + key)
-    cities = {}
-    for i, city in enumerate(CITIES):
-        cities[city] = [dict(time=(run+timedelta(hours=h)).isoformat(),
-                            **{k:convert(k,v,i,h) for k,v in fields.items()})
-                        for h in range(73)]
-    save("aladin", dict(run=run.isoformat(), cities=cities, source=[run.isoformat(), CITIES]))
+    grids = {}
+    fields = {k: decode(url+f+".grb.bz2", run, k, grids) for k,f in FIELDS.items()}
+    data = pack(fields,len(CITIES))
+    CACHE.mkdir(exist_ok=True)
+    name = run.strftime("grid-%Y%m%d%H.npy")
+    with (CACHE/"grid.tmp").open("wb") as stream:
+        np.save(stream,data)
+    (CACHE/"grid.tmp").replace(CACHE/name)
+    save("index",dict(source=[run.isoformat(),CITIES],name=name,order=list(CITIES)))
+    for old in sorted(CACHE.glob("grid-*.npy"))[:-2]:
+        old.unlink(missing_ok=True)
+
+
+def forecast(city):
+    import numpy as np
+    index = read("index")
+    if not index:
+        old = read("aladin")
+        return old.get("run"),old.get("cities",{}).get(city,[])
+    start,places = index["source"]
+    if places.get(city)!=CITIES[city]:
+        return None,[]
+    run = datetime.fromisoformat(start)
+    values = np.load(CACHE/index["name"],mmap_mode="r")[index["order"].index(city)]
+    return start,[dict(time=(run+timedelta(hours=h)).isoformat(),
+                       **{k:round(float(v),3) if np.isfinite(v) else None
+                          for k,v in zip(FIELDS,row)}) for h,row in enumerate(values.T)]
 
 
 def api(city, host, route, fields, **options):

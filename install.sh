@@ -28,12 +28,18 @@ for edition in (1, 2):
         ec.codes_release(handle)
 print("ecCodes", ec.codes_get_api_version(), "· GRIB1 a GRIB2 OK")
 PYTHON
-"$py" -m unittest -v test_weather
+"$py" -m unittest -v test_weather test_places
 install -d /opt/meteo/static /etc/meteo
+"$py" places.py
 install -m 644 weather.py server.py cities.json /opt/meteo/
 install -m 644 static/app.js static/index.html /opt/meteo/static/
 if [[ ! -e /etc/meteo/cities.json ]]; then install -m 644 cities.json /etc/meteo/; fi
-if [[ ! -e /etc/meteo/settings ]]; then echo 'BIND=127.0.0.1:8080' > /etc/meteo/settings; fi
+if [[ ! -e /etc/meteo/settings ]]; then
+    echo 'BIND=0.0.0.0:443' > /etc/meteo/settings
+elif [[ ! -f /etc/meteo/.public-v1 ]]; then
+    sed -i -E 's/^BIND=(127\.0\.0\.1|0\.0\.0\.0):8080$/BIND=0.0.0.0:443/' /etc/meteo/settings
+fi
+touch /etc/meteo/.public-v1
 install -m 644 meteo.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable meteo.service
@@ -47,6 +53,8 @@ for _ in range(25):
     try:
         if json.load(urlopen(url+"/cities",timeout=2)):
             print("Meteo běží na",url,"· první načtení dat může trvat několik minut.")
+            if bind=="0.0.0.0:443":
+                print("Z internetu otevřete http://VEŘEJNÁ-IP:443 · HTTP bez šifrování a přihlášení.")
             break
     except OSError:
         pass

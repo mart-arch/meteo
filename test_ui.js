@@ -13,3 +13,23 @@ assert(!/NaN|undefined|Infinity|Rosný/.test(chart.innerHTML))
 for(const text of ['Déšť','Sníh','❄','Normál','+2,0 °C'])assert(chart.innerHTML.includes(text))
 sandbox.render({hours:[],daily:{},weekly:{},failed:['ČHMÚ']})
 assert(chart.innerHTML.includes('Data nejsou dostupná'))
+assert(!chart.innerHTML.includes('100 %'))
+assert.strictEqual(vm.runInNewContext("fold('Žďár nad Sázavou')",sandbox),'zdar nad sazavou')
+assert(!fs.readFileSync('static/index.html','utf8').includes('<footer'))
+sandbox.innerWidth=1920
+sandbox.innerHeight=1080
+chart.getBoundingClientRect=()=>({top:88,left:0,width:1920,height:972})
+elements.tip.style={}
+elements.tip.offsetWidth=150
+elements.tip.offsetHeight=90
+elements.cross={setAttribute(){}}
+sandbox.render({hours,daily,weekly:{},failed:[]})
+chart.onpointermove({clientX:490,clientY:240})
+const top=elements.tip.style.top
+assert(elements.tip.textContent.includes('Teplota'))
+chart.onpointermove({clientX:492,clientY:480})
+assert.notEqual(top,elements.tip.style.top)
+assert(elements.tip.textContent.includes('Sníh')&&!elements.tip.textContent.includes('Teplota'))
+chart.onpointermove({clientX:1860,clientY:610})
+assert(parseFloat(elements.tip.style.left)<1860)
+assert(elements.tip.textContent.includes('Vysoká'))

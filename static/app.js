@@ -73,7 +73,7 @@ function hoursGraph(rows){
   s+='<line id="cross" y1="173" y2="686" stroke="#142c47" stroke-dasharray="4 3" visibility="hidden"/>'
 }
 function render(model){
-  s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 88 1920 972" preserveAspectRatio="none" font-family="Arial,sans-serif">'
+  s='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 88 1920 972" preserveAspectRatio="none">'
   box(22,98,1876,606,white,14)
   t(44,129,'72 hodin',21,navy,700)
   heading(207,'Teplota','°C')
@@ -81,9 +81,6 @@ function render(model){
   heading(454,'Srážky','mm/h');legend(501,blue,'Déšť');legend(524,purple,'Sníh')
   t(44,557,'Oblačnost',19,navy,680)
   ;['Vysoká','Střední','Nízká','Celkem'].forEach((v,i)=>t(44,588+i*30,v,16,grey,i===3?700:500))
-  t(226,557,'0 %',14,grey)
-  for(let i=0;i<10;i++)box(261+i*13,545,12,12,'#34577c',1,.05+i*.1)
-  t(400,557,'100 %',14,grey)
   const missing=(y,label)=>t(1030,y,model.failed.includes(label)?'Data nejsou dostupná':'Načítám předpověď…',20,grey,500,'middle')
   el('now').textContent=''
   if(model.hours.length)hoursGraph(model.hours)
@@ -118,17 +115,29 @@ function render(model){
     }
   })
   chart.innerHTML=s+'</svg>'
+  tip.hidden=true
   chart.onpointermove=e=>{
-    const i=Math.ceil((e.clientX/innerWidth*1920-226)/22.75),r=model.hours[i],l=el('cross')
-    tip.hidden=true
-    if(l)l.setAttribute('visibility','hidden')
-    if(!r||i<1||e.clientY>innerHeight*.62)return
+    const rect=chart.getBoundingClientRect()
+    const y=88+(e.clientY-rect.top)*972/rect.height
+    const i=Math.ceil(((e.clientX-rect.left)/rect.width*1920-226)/22.75)
+    const r=model.hours[i],l=el('cross')
+    if(!r||i<1||y<143||y>686){
+      tip.hidden=true
+      l?.setAttribute('visibility','hidden')
+      return
+    }
     for(const k of ['x1','x2'])l.setAttribute(k,x(i))
     l.setAttribute('visibility','visible')
-    tip.style.left=(e.clientX+(e.clientX>innerWidth*.7?-innerWidth*.28:16))+'px'
-    tip.style.top='20vh'
-    tip.textContent=[stamp(r.time),fmt(r.temp)+' °C','Vítr '+fmt(r.wind)+' m/s · '+fmt(r.direction,0)+'°','Nárazy '+fmt(r.gust)+' m/s','Déšť '+fmt(r.rain,2)+' mm','Sníh '+fmt(r.snow,2)+' mm vody',...['Vysoká','Střední','Nízká','Celkem'].map((k,j)=>k+' '+fmt([r.high,r.mid,r.low,r.total][j],0)+' %')].join('\n')
+    let lines
+    if(y<310)lines=['Teplota  '+fmt(r.temp)+' °C']
+    else if(y<435)lines=['Vítr  '+fmt(r.wind)+' m/s · '+fmt(r.direction,0)+'°','Nárazy  '+fmt(r.gust)+' m/s']
+    else if(y<557)lines=['Déšť  '+fmt(r.rain,2)+' mm','Sníh  '+fmt(r.snow,2)+' mm vody']
+    else lines=['Vysoká','Střední','Nízká','Celkem'].map((k,j)=>k+'  '+fmt([r.high,r.mid,r.low,r.total][j],0)+' %')
+    tip.textContent=[stamp(r.time),...lines].join('\n')
     tip.hidden=false
+    const w=tip.offsetWidth,h=tip.offsetHeight
+    tip.style.left=(e.clientX+w+22>innerWidth?e.clientX-w-14:e.clientX+14)+'px'
+    tip.style.top=Math.max(6,Math.min(innerHeight-h-6,e.clientY-h/2))+'px'
   }
   chart.onpointerleave=()=>{tip.hidden=true;el('cross')?.setAttribute('visibility','hidden')}
 }
@@ -137,7 +146,7 @@ async function load(force=false){
   clearTimeout(timer)
   const id=++seq
   try{
-    const res=await fetch('/forecast?city='+encodeURIComponent(city.value),force?{method:'POST',headers:{'X-Meteo':'1'}}:{})
+    const res=await fetch('/forecast?city='+encodeURIComponent(selected),force?{method:'POST',headers:{'X-Meteo':'1'}}:{})
     if(!res.ok)throw Error()
     const m=await res.json()
     if(id!==seq)return
@@ -156,11 +165,73 @@ async function load(force=false){
     timer=setTimeout(load,60000)
   }
 }
+const fold=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
+let selected=''
+function setupPicker(cities){
+  const list=el('places')
+  selected=city.value=cities.includes(localStorage.city)?localStorage.city:cities[0]
+  const index=cities.slice().sort(new Intl.Collator("cs").compare).map(label=>({label,key:fold(label)}))
+  let matches=[],pos=0
+  function close(){
+    city.value=selected
+    list.hidden=true
+    city.setAttribute('aria-expanded','false')
+    city.removeAttribute('aria-activedescendant')
+  }
+  function choose(label){
+    if(!label)return
+    selected=localStorage.city=label
+    close()
+    city.blur()
+    chart.innerHTML=''
+    tip.hidden=true
+    el('now').textContent=''
+    load()
+  }
+  function mark(){
+    list.querySelector('[aria-selected=true]')?.removeAttribute('aria-selected')
+    list.children[pos]?.setAttribute('aria-selected','true')
+    city.setAttribute('aria-activedescendant','option'+pos)
+    list.children[pos]?.scrollIntoView({block:'nearest'})
+  }
+  function show(query){
+    const q=fold(query)
+    matches=q?index.filter(v=>v.key.startsWith(q)).concat(index.filter(v=>!v.key.startsWith(q)&&v.key.includes(q))):index
+    list.replaceChildren()
+    const frag=document.createDocumentFragment()
+    for(const [i,v] of matches.entries()){
+      const o=document.createElement('div')
+      o.textContent=v.label
+      o.id='option'+i
+      o.setAttribute('role','option')
+      o.onmousedown=e=>{e.preventDefault();choose(v.label)}
+      frag.append(o)
+    }
+    list.append(frag)
+    if(!matches.length)list.textContent='Obec nenalezena'
+    pos=0
+    list.hidden=false
+    city.setAttribute('aria-expanded','true')
+    mark()
+  }
+  city.onfocus=()=>city.select()
+  city.onclick=()=>{if(list.hidden){city.select();show('')}}
+  city.oninput=()=>show(city.value)
+  city.onblur=close
+  city.onkeydown=e=>{
+    if(e.key==='Escape'){close();city.blur()}
+    if(e.key==='Enter'&&!list.hidden)choose(matches[pos]?.label)
+    if(['ArrowUp','ArrowDown'].includes(e.key)){
+      e.preventDefault()
+      if(list.hidden)return show('')
+      pos=Math.max(0,Math.min(matches.length-1,pos+(e.key==='ArrowDown'?1:-1)))
+      mark()
+    }
+  }
+}
 async function init(){
   const cities=await (await fetch('/cities')).json()
-  cities.forEach(c=>city.add(new Option(c,c)))
-  if(cities.includes(localStorage.city))city.value=localStorage.city
-  city.onchange=()=>{localStorage.city=city.value;chart.innerHTML='';el('now').textContent='';load()}
+  setupPicker(cities)
   el('refresh').onclick=()=>load(true)
   const tick=()=>el('clock').textContent=stamp(Date.now())
   tick();setInterval(tick,15000)

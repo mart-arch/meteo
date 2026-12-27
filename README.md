@@ -19,14 +19,14 @@ Instalátor přes DNF přidá Python 3.11 vedle systémového Pythonu. Vytvoří
 prostředí /opt/meteo/venv, z PyPI nainstaluje binární balíčky, ověří dekódování GRIB1 a GRIB2,
 spustí testy,
 nainstaluje aplikaci do /opt/meteo a zapne službu meteo při startu systému.
-Nepotřebuje Docker, Node ani API klíč. Opakovaná instalace zachová nastavení v /etc/meteo.
+Nepotřebuje Docker, Node ani API klíč. Vlastní seznam míst v /etc/meteo zůstane zachovaný.
 
-Výchozí adresa je http://127.0.0.1:8080 na serveru. Z PC lze použít SSH tunel
-`ssh -N -L 8080:127.0.0.1:8080 ec2-user@server` a otevřít stejnou adresu na PC.
-V AWS Security Group pro tento tunel stačí SSH z vaší IP. Port 8080 veřejně neotevírejte.
-Pro důvěryhodnou LAN nastavte BIND v /etc/meteo/settings na konkrétní privátní IP a port
-a restartujte službu. Služba nemá přihlašování. Pro internet použijte reverzní proxy
-s HTTPS a ověřením uživatele. Instalátor nemění firewall.
+**Testovací veřejný režim** používá http://VEŘEJNÁ-IP:443 bez TLS a bez přihlášení.
+V AWS povolte příchozí TCP 443 ideálně jen ze své IP. Instalátor nemění firewall ani
+Security Group. Port 443 musí být volný. Do prohlížeče napište výslovně http:// a port.
+Při první aktualizaci se původní 127.0.0.1:8080 a 0.0.0.0:8080 změní na 0.0.0.0:443.
+Ostatní adresy zůstanou zachované. Pro lokální režim po instalaci nastavte BIND=127.0.0.1:8080
+v /etc/meteo/settings a spusťte `sudo systemctl restart meteo`.
 
 ## Kontrola a správa
 
@@ -39,7 +39,10 @@ sudo journalctl -u meteo -n 80
 ```
 
 Při změně adresy předejte check.py adresu jako první argument.
-Místa upravte v /etc/meteo/cities.json ve formátu `{"Brno":[49.195,16.608]}` (šířka, délka v ČR).
+Instalátor stáhne seznam obcí [ČÚZK · RÚIAN přes czechdatasets.com](https://czechdatasets.com/otevrena-data/obce-cr)
+pod CC BY 4.0. Ukládají se názvy, okresy pro rozlišení jmen a souřadnice.
+Hledat lze i bez diakritiky. Když stažení selže, zůstane starší katalog nebo ruční seznam.
+Vlastní místa mají přednost. Místa upravte v /etc/meteo/cities.json ve formátu `{"Brno":[49.195,16.608]}` (šířka, délka v ČR).
 Poté spusťte `sudo systemctl restart meteo`. Při změně souřadnic je potřeba nový výpočet mezipaměti.
 Aktualizace z gitového klonu probíhá přes `git pull --ff-only && sudo bash install.sh`.
 Zastavení a vypnutí automatického startu provede `sudo systemctl disable --now meteo`.

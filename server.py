@@ -9,9 +9,9 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs
 
-from weather import CITIES, CZ, aladin, daily, weekly, read, save
+from weather import CITIES, CZ, forecast, aladin, daily, weekly, read, save
 
-active = {next(iter(CITIES))}
+active = {next(iter(CITIES)):time.time()}
 busy = set()
 attempts = {}
 errors = {}
@@ -59,7 +59,9 @@ def update(city, force=False):
 
 def scheduler():
     while True:
-        for city in active.copy():
+        for city, seen in active.copy().items():
+            if time.time()-seen > 7200:
+                continue
             update(city)
         time.sleep(3600)
 
@@ -86,12 +88,12 @@ def app(env, start_response):
     manual = env["REQUEST_METHOD"] == "POST"
     if manual and env.get("HTTP_X_METEO") != "1":
         return send({}, status="403 Forbidden")
-    active.add(city)
+    active[city]=time.time()
     update(city, manual)
     k = key(city)
-    a = read("aladin")
+    run, hours = forecast(city)
     names = {"ČHMÚ":"aladin","10 dní":"day"+k,"6 týdnů":"week"+k}
-    return send(dict(run=a.get("run"), hours=a.get("cities",{}).get(city,[]),
+    return send(dict(run=run, hours=hours,
                      daily=read("day"+k), weekly=read("week"+k),
                      busy=any(n in busy for n in names.values()),
                      failed=[label for label,n in names.items() if n in errors]))

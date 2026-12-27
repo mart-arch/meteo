@@ -5,6 +5,8 @@ After=network-online.target
 
 [Service]
 DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 WorkingDirectory=/opt/meteo
 StateDirectory=meteo
 Environment=METEO_CACHE=/var/lib/meteo METEO_CITIES=/etc/meteo/cities.json PYTHONDONTWRITEBYTECODE=1

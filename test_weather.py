@@ -5,17 +5,15 @@ import weather as w
 
 
 class ForecastTests(unittest.TestCase):
-    def test_mixed(self):
-        rain = ({1:[2.0],2:[2.3]},1,True)
-        snow = ({1:[1.0],2:[1.8]},1,True)
-        self.assertEqual(w.convert("rain",rain,0,2),0.3)
-        self.assertEqual(w.convert("snow",snow,0,2),0.8)
-        self.assertEqual(w.convert("snow",(snow[0],1,False),0,2),1.8)
-        self.assertIsNone(w.convert("rain",rain,0,3))
-
-    def test_units(self):
-        for name,raw,scale,result in [("temp",270.15,1,-3),("low",.9,1,90),("mid",60,.01,60)]:
-            self.assertEqual(w.convert(name,({1:[raw]},scale,False),0,1),result)
+    def test_units_and_mixed(self):
+        def sample(key):
+            rows={h:[0] for h in range(73)}
+            rows[1],rows[2] = [2.0],[{"rain":2.3,"snow":2.8,"temp":270.15,
+                                      "low":.9,"mid":60}.get(key,0)]
+            return rows,.01 if key=="mid" else 1,True
+        data=w.pack({k:sample(k) for k in w.FIELDS},1)
+        for key,val in dict(temp=-3,rain=.3,snow=.8,low=90,mid=60).items():
+            self.assertAlmostEqual(float(data[0,list(w.FIELDS).index(key),2]),val,places=3)
 
     def test_weekly(self):
         dates=[(date(2024,2,12)+timedelta(days=i)).isoformat() for i in range(42)]

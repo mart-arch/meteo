@@ -5,7 +5,7 @@ import time
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-url = sys.argv[1] if len(sys.argv)>1 else "http://127.0.0.1:8080"
+url = sys.argv[1] if len(sys.argv)>1 else "http://127.0.0.1:443"
 city = json.load(urlopen(url+"/cities",timeout=10))[0]
 for _ in range(60):
     m = json.load(urlopen(url+"/forecast?"+urlencode({"city":city}),timeout=10))
